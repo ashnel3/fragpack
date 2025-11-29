@@ -3,26 +3,31 @@
 
 #include <cstdio>
 #include <cmath>
-#include <format>
+#include <filesystem>
 #include <fstream>
+#include <format>
 #include <exception>
 #include <string>
-#include <numeric>
+#include <string_view>
+#include <ranges>
 #include <vector>
 
 // TODO: unix only
+#include <signal.h>
 #include <unistd.h>
 #include <sys/wait.h>
 
 #include "cxxopts.hpp"
 #include "raylib.h"
 
-constexpr unsigned FONT_SIZE(unsigned width) { return std::fmax(18, width / 52); }
+constexpr unsigned FONT_SIZE(unsigned width) { return std::fmax(16, width / 56); }
 
-constexpr unsigned WINDOW_MIN_WIDTH = 320;
-constexpr unsigned WINDOW_MIN_HEIGHT = 240;
+constexpr const char* FONT_PATH = "assets/hack.ttf";
+constexpr unsigned FONT_SPACE = 0;
+constexpr unsigned WINDOW_MIN_WIDTH = 256;
+constexpr unsigned WINDOW_MIN_HEIGHT = 256;
 constexpr Color TRANSPARENT = { 0, 0, 0, 200 };
-constexpr float TIMEOUT = 2.5;
+constexpr float TIMEOUT = 5.0;
 
 struct FragpackOptions {
 	static constexpr const char* DEFAULT_FRAGMENT =
@@ -59,14 +64,15 @@ struct FragpackOptions {
 	bool loop;
 	unsigned width, height;
 	double fps, length;
-	std::string code_fragment, code_vertex;
-	std::string path_fragment, path_vertex;
 
-	static inline std::string readfile(const std::string& path) {
+	std::string code_fragment, code_vertex;
+	std::filesystem::path path_root, path_fragment, path_vertex;
+
+	static inline std::string readfile(const std::filesystem::path& path) {
 		std::ifstream file(path);
 		std::stringstream buffer;
 		if (!file.is_open()) {
-			throw std::runtime_error("Failed to open file: " + path);
+			throw std::runtime_error("Failed to open file: " + path.string());
 		}
 		buffer << file.rdbuf();
 		return buffer.str();
@@ -88,7 +94,8 @@ struct FragpackOptions {
 		// configure results
 		std::string
 			code_fragment = DEFAULT_FRAGMENT,
-			code_vertex = DEFAULT_VERTEX,
+			code_vertex = DEFAULT_VERTEX;
+		std::filesystem::path
 			path_fragment = "",
 			path_vertex = "";
 		auto results = parser.parse(argc, argv);
@@ -102,7 +109,7 @@ struct FragpackOptions {
 			printf("%s\n", parser.help().c_str());
 			std::exit(0);
 		}
-		// read files
+		// TODO: Check file extensions
 		if (results["frag"].count() > 0) {
 			path_fragment = results["frag"].as<std::string>();
 			code_fragment = readfile(path_fragment);
@@ -117,6 +124,7 @@ struct FragpackOptions {
 			.length = results["length"].as<double>(),
 			.height = results["height"].as<unsigned>(),
 			.width = results["width"].as<unsigned>(),
+			.path_root = std::filesystem::canonical(argv[0]).parent_path(),
 			.code_fragment = code_fragment,
 			.code_vertex = code_vertex,
 			.path_fragment = path_fragment,
@@ -132,23 +140,23 @@ class Fragpack {
 		std::string message;
 	};
 
+	static Fragpack* instance;
+
 	static inline constexpr int Center(int axis, int coord) {
 		return (axis / 2) - (coord / 2);
 	}
-
-	static Fragpack* instance;
-
 	static void _TraceLogCallback(int level, const char* text, va_list args);
-	static const char* _TraceLogMsg(const char* text, va_list args);
+	static std::string _TraceLogFormat(const char* text, va_list args);
 
   	bool is_exiting, is_rendering;
-	double time_render, time_status;
+	double time_start, time_status, time_render;
 	std::vector<StatusEntry> status;
 
 	// TODO: unix only
 	pid_t _child_pid;
 	int _child_fd[2];
 
+	Font _font;
 	RenderTexture2D _target;
 	Shader _shader;
 
@@ -165,18 +173,22 @@ class Fragpack {
 	void _DrawOverlayProgress(float factor);
 
   public:
-  	unsigned font_size, width, height;
+  	unsigned font_size, font_space, width, height;
 	FragpackOptions opts;
 
 	static Color StatusColor(TraceLogLevel level, unsigned char alpha = 127);
 	template<typename... Args>
-	void Status(TraceLogLevel level, const char* format, Args... args) {
-		status.push_back(StatusEntry {
+	void Status(TraceLogLevel level, const char* text, Args... args) {
+		StatusEntry entry = {
 			.level = level,
-			.message = TextFormat(format, args...),
-		});
+			.message = std::vformat(text, std::make_format_args(args...)),
+		};
+		time_status = GetTime() + TIMEOUT;
+		status.push_back(entry);
 	}
 	void StatusClear();
+	void StatusUsage();
+	void StatusVersion();
 
 	Fragpack(FragpackOptions options);
 	~Fragpack() = default;

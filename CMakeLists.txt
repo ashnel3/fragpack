@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.10)
-project(fragpack VERSION 1.0.0 LANGUAGES C CXX)
+project(FragPack VERSION 1.0.0 LANGUAGES C CXX)
 
 # === compiler options ===
 set(CMAKE_BUILD_TYPE Release)
@@ -26,3 +26,11 @@ target_compile_definitions(main PRIVATE
 	FRAGPACK_VERSION=\"${PROJECT_VERSION}\"
 )
 target_link_libraries(main PRIVATE cxxopts::cxxopts raylib glfw)
+
+add_custom_command(
+    TARGET main
+    POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
+            ${CMAKE_SOURCE_DIR}/src/assets
+            $<TARGET_FILE_DIR:main>/assets
+)

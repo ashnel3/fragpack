@@ -18,3 +18,13 @@ CMakeUserPresets.json
 #  option (not recommended) you can uncomment the following to ignore the entire idea folder.
 cmake-build-*
 build*
+
+# Editor Files
+/.vscode
+/.idea
+
+# Output
+/output*
+
+# OS Files
+.DS_Store
