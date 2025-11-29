@@ -1,23 +1,28 @@
 #ifndef FRAGPACK_HH
 #define FRAGPACK_HH
 
-#include <algorithm>
+#include <cstdio>
+#include <cmath>
+#include <format>
 #include <fstream>
-#include <iostream>
-#include <string>
 #include <exception>
+#include <string>
+#include <numeric>
 #include <vector>
+
+// TODO: unix only
+#include <unistd.h>
+#include <sys/wait.h>
 
 #include "cxxopts.hpp"
 #include "raylib.h"
 
-#define FONT_SIZE std::floor(std::max(18, GetScreenWidth() / 52))
-#define STATUS_TIMEOUT 1.5
+constexpr unsigned FONT_SIZE(unsigned width) { return std::fmax(18, width / 52); }
 
-constexpr Color FONT_COLOR_OPAQUE = { 0, 158, 47, 255 };
-constexpr Color FONT_COLOR_TRANSPARENT = { 0, 158, 47, 127 };
-constexpr Color FONT_COLOR = FONT_COLOR_OPAQUE;
+constexpr unsigned WINDOW_MIN_WIDTH = 320;
+constexpr unsigned WINDOW_MIN_HEIGHT = 240;
 constexpr Color TRANSPARENT = { 0, 0, 0, 200 };
+constexpr float TIMEOUT = 2.5;
 
 struct FragpackOptions {
 	static constexpr const char* DEFAULT_FRAGMENT =
@@ -49,9 +54,11 @@ struct FragpackOptions {
 	static constexpr const char* DEFAULT_HEIGHT = "480";
 	static constexpr const char* DEFAULT_WIDTH = "640";
 	static constexpr const char* DEFAULT_FPS = "30.0";
+	static constexpr const char* DEFAULT_LENGTH = "5.0";
 
+	bool loop;
 	unsigned width, height;
-	float fps;
+	double fps, length;
 	std::string code_fragment, code_vertex;
 	std::string path_fragment, path_vertex;
 
@@ -73,7 +80,9 @@ struct FragpackOptions {
 			("vert", "fragment shader path", cxxopts::value<std::string>())
 			("H,height", "window height", cxxopts::value<unsigned>()->default_value(DEFAULT_HEIGHT))
 			("W,width", "window width", cxxopts::value<unsigned>()->default_value(DEFAULT_WIDTH))
-			("fps", "window target frame-rate", cxxopts::value<float>()->default_value(DEFAULT_FPS))
+			("l,length", "video length", cxxopts::value<double>()->default_value(DEFAULT_LENGTH))
+			("loop", "video enable looping", cxxopts::value<bool>())
+			("fps", "window target frame-rate", cxxopts::value<double>()->default_value(DEFAULT_FPS))
 			("h,help", "display this message")
 			("v,version", "display the version");
 		// configure results
@@ -85,12 +94,12 @@ struct FragpackOptions {
 		auto results = parser.parse(argc, argv);
 		// print version
 		if (results.count("version") > 0) {
-			std::cout << FRAGPACK_NAME " v" FRAGPACK_VERSION << std::endl;
+			printf("%s\n", FRAGPACK_NAME " v" FRAGPACK_VERSION);
 			std::exit(0);
 		}
 		// print usage
 		if (results.count("help") > 0) {
-			std::cout << parser.help() << std::endl;
+			printf("%s\n", parser.help().c_str());
 			std::exit(0);
 		}
 		// read files
@@ -104,7 +113,8 @@ struct FragpackOptions {
 		}
 		// return parsed result (might throw)
 		return FragpackOptions {
-			.fps = results["fps"].as<float>(),
+			.fps = results["fps"].as<double>(),
+			.length = results["length"].as<double>(),
 			.height = results["height"].as<unsigned>(),
 			.width = results["width"].as<unsigned>(),
 			.code_fragment = code_fragment,
@@ -122,26 +132,55 @@ class Fragpack {
 		std::string message;
 	};
 
+	static inline constexpr int Center(int axis, int coord) {
+		return (axis / 2) - (coord / 2);
+	}
+
+	static Fragpack* instance;
+
+	static void _TraceLogCallback(int level, const char* text, va_list args);
+	static const char* _TraceLogMsg(const char* text, va_list args);
+
+  	bool is_exiting, is_rendering;
+	double time_render, time_status;
+	std::vector<StatusEntry> status;
+
+	// TODO: unix only
+	pid_t _child_pid;
+	int _child_fd[2];
+
 	RenderTexture2D _target;
 	Shader _shader;
 
-	double _status_time;
-	std::vector<StatusEntry> _status_entries;
+	double _GetNormalizedTime();
+	void _GetInput();
+
+	void _RenderBegin();
+	void _RenderFrame();
+	void _RenderEnd();
 
 	void _DrawWindow();
 	void _DrawTarget();
 	void _DrawOverlay();
+	void _DrawOverlayProgress(float factor);
 
   public:
-  	unsigned width, height;
+  	unsigned font_size, width, height;
 	FragpackOptions opts;
 
-	static Color StatusColor(TraceLogLevel level);
+	static Color StatusColor(TraceLogLevel level, unsigned char alpha = 127);
+	template<typename... Args>
+	void Status(TraceLogLevel level, const char* format, Args... args) {
+		status.push_back(StatusEntry {
+			.level = level,
+			.message = TextFormat(format, args...),
+		});
+	}
+	void StatusClear();
 
 	Fragpack(FragpackOptions options);
 	~Fragpack() = default;
-	Fragpack* Reconfigure(FragpackOptions options);
-	Fragpack* Status(TraceLogLevel level, const char* message);
+	void Reconfigure(FragpackOptions options);
 
 	void Run();
 };

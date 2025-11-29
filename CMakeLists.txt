@@ -1,17 +1,23 @@
 cmake_minimum_required(VERSION 3.10)
 project(fragpack VERSION 1.0.0 LANGUAGES C CXX)
 
+# === compiler options ===
 set(CMAKE_BUILD_TYPE Release)
 set(CMAKE_C_STANDARD 23)
 set(CMAKE_C_STANDARD_REQUIRED true)
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED true)
 
+if(MSVC)
+	add_compile_options(/W4)
+else()
+	add_compile_options(-Wall -Wextra -Wpedantic -Wnull-dereference -Wundef)
+endif()
+
 # === dependencies ===
 find_package(cxxopts CONFIG REQUIRED)
-find_package(raylib CONFIG REQUIRED)
 find_package(glfw3 CONFIG REQUIRED)
-
+find_package(raylib CONFIG REQUIRED)
 
 # === build targets ===
 add_executable(main ${GLSL_FILE} src/main.cc src/fragpack.cc)
