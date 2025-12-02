@@ -25,5 +25,5 @@ void main() {
 
     vec3 color = TINT / abs(sin(t - uv.x - uv.y));
 
-    gl_FragColor = vec4(color * BRIGHT, 0.5);
+    gl_FragColor = vec4(color * BRIGHT, 0.8);
 }

@@ -4,7 +4,7 @@ precision highp float;
 
 #define BRIGHT 0.1
 #define ITER 4.0
-#define TINT vec3(0.25, 0.05, 0.8)
+#define TINT vec3(1, 0.05, 0.8)
 #define SCALE 4.0
 
 uniform vec2 resolution;
@@ -21,5 +21,5 @@ void main() {
 
     vec3 color = TINT / abs(sin(time - uv.x - uv.y));
 
-    gl_FragColor = vec4(color * BRIGHT, 0.9);
+    gl_FragColor = vec4(color * BRIGHT, 1.0);
 }

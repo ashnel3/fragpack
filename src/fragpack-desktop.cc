@@ -2,33 +2,22 @@
 #include "cxxopts.hpp"
 #include "fragpack.hh"
 
-static inline std::string readfile(const std::filesystem::path &path)
-{
-	std::ifstream file(path);
-	std::stringstream buffer;
-	if (!file.is_open()) {
-		throw std::runtime_error("Failed to open file: " + path.string());
-	}
-	buffer << file.rdbuf();
-	return buffer.str();
-}
-
 namespace Fragpack {
 Options Options::parse(const int argc, const char **argv)
 {
 	cxxopts::Options parser(FRAGPACK_NAME, FRAGPACK_NAME " fragment shader viewer");
 	// configure parser
-	parser.add_options()("frag", "fragment shader path", cxxopts::value<std::string>())("vert", "fragment shader path",
-																						cxxopts::value<std::string>())(
-		"H,height", "window height", cxxopts::value<unsigned>()->default_value(DEFAULT_HEIGHT))(
-		"W,width", "window width", cxxopts::value<unsigned>()->default_value(DEFAULT_WIDTH))(
-		"l,length", "video length", cxxopts::value<double>()->default_value(DEFAULT_LENGTH))(
-		"loop", "video enable looping", cxxopts::value<bool>())("fps", "window target frame-rate",
-																cxxopts::value<double>()->default_value(DEFAULT_FPS))(
-		"h,help", "display this message")("v,version", "display the version");
+	parser.add_options()
+		("frag", "fragment shader path", cxxopts::value<std::string>()->default_value(""))
+		("vert", "fragment shader path", cxxopts::value<std::string>()->default_value(""))
+		("H,height", "window height", cxxopts::value<unsigned>()->default_value(DEFAULT_HEIGHT))
+		("W,width", "window width", cxxopts::value<unsigned>()->default_value(DEFAULT_WIDTH))
+		("l,length", "video length", cxxopts::value<double>()->default_value(DEFAULT_LENGTH))
+		("loop", "video enable looping", cxxopts::value<bool>())
+		("fps", "window target frame-rate", cxxopts::value<double>()->default_value(DEFAULT_FPS))
+		("h,help", "display this message")
+		("v,version", "display the version");
 	// configure results
-	std::string code_fragment = DEFAULT_FRAGMENT, code_vertex = DEFAULT_VERTEX;
-	std::filesystem::path path_fragment = "", path_vertex = "";
 	auto results = parser.parse(argc, argv);
 	// print version
 	if (results.count("version") > 0) {
@@ -40,15 +29,6 @@ Options Options::parse(const int argc, const char **argv)
 		printf("%s\n", parser.help().c_str());
 		std::exit(0);
 	}
-	// TODO: Check file extensions
-	if (results["frag"].count() > 0) {
-		path_fragment = results["frag"].as<std::string>();
-		code_fragment = readfile(path_fragment);
-	}
-	if (results["vert"].count() > 0) {
-		path_vertex = results["vert"].as<std::string>();
-		code_vertex = readfile(path_fragment);
-	}
 	// return parsed result (might throw)
 	return Options{
 		.fps = results["fps"].as<double>(),
@@ -56,11 +36,31 @@ Options Options::parse(const int argc, const char **argv)
 		.height = results["height"].as<unsigned>(),
 		.width = results["width"].as<unsigned>(),
 		.path_root = std::filesystem::canonical(argv[0]).parent_path(),
-		.code_fragment = code_fragment,
-		.code_vertex = code_vertex,
-		.path_fragment = path_fragment,
-		.path_vertex = path_vertex,
+		.path_fragment = results["frag"].as<std::string>(),
+		.path_vertex = results["vert"].as<std::string>(),
 	};
+}
+
+std::string Application::_ReadFile(std::filesystem::path& path, const char *defaults) {
+	if (path.empty()) {
+		return defaults;
+	}
+	try {
+		std::ifstream file(path);
+		if (!file.is_open()) {
+			throw std::runtime_error("Error: Loading '" + path.filename().string() + "'!");
+		}
+		std::stringstream buffer;
+		buffer << file.rdbuf();
+		return buffer.str();
+	}
+	catch(const std::exception& err) {
+		Status(LOG_ERROR, "%s", err.what());
+		// reset to default path
+		path = "";
+		// return defaults
+		return defaults;
+	}
 }
 
 void Application::_RenderFrame()
@@ -73,34 +73,36 @@ void Application::_RenderFrame()
 
 void Application::_RenderBegin()
 {
-	const char *argv[] = {"ffmpeg",
-						  "-f",
-						  "rawvideo",
-						  "-pixel_format",
-						  "rgba",
-						  "-video_size",
-						  TextFormat("%dx%d", opts.width, opts.height),
-						  "-framerate",
-						  TextFormat("%.2f", opts.fps),
-						  "-i",
-						  "pipe:0",
-						  "-c:v",
-						  "libwebp",
-						  "-loop",
-						  TextFormat("%d", opts.loop),
-						  "-lossless",
-						  "0",
-						  "-quality",
-						  "90",
-						  "-y",
-						  "output.webp",
-						  nullptr};
-	Status(LOG_INFO, "render started... ({:.2f}s)", opts.length);
+	const char *argv[] = {
+		"ffmpeg",
+		"-f",
+		"rawvideo",
+		"-pixel_format",
+		"rgba",
+		"-video_size",
+		TextFormat("%dx%d", opts.width, opts.height),
+		"-framerate",
+		TextFormat("%.2f", opts.fps),
+		"-i",
+		"pipe:0",
+		"-c:v",
+		"libwebp",
+		"-loop",
+		TextFormat("%d", opts.loop),
+		"-lossless",
+		"0",
+		"-quality",
+		"90",
+		"-y",
+		"output.webp",
+		nullptr
+	};
+	Status(LOG_INFO, "render started... (%.2fs)", opts.length);
 
 	// Create pipe
 	if (pipe(_child_fd) == -1) {
 		is_rendering = false;
-		Status(LOG_ERROR, "Failed to pipe!");
+		Status(LOG_ERROR, "%s", "Failed to pipe!");
 		return;
 	}
 
@@ -110,7 +112,7 @@ void Application::_RenderBegin()
 	if (_child_pid == -1) {
 		is_rendering = false;
 		// Fork failed
-		Status(LOG_ERROR, "Failed to fork!");
+		Status(LOG_ERROR, "%s", "Failed to fork!");
 		close(_child_fd[0]);
 		close(_child_fd[1]);
 		return;
@@ -141,7 +143,7 @@ void Application::_RenderEnd()
 		close(_child_fd[1]);		  // Close pipe to signal end of stream
 		waitpid(_child_pid, NULL, 0); // Wait for ffmpeg to finish
 		printf("\n");
-		Status(LOG_INFO, "render complete!");
+		Status(LOG_INFO, "%s", "render complete!");
 	}
 	_child_pid = 0;
 	is_rendering = false;
