@@ -20,10 +20,11 @@ find_package(glfw3 CONFIG REQUIRED)
 find_package(raylib CONFIG REQUIRED)
 
 # === build targets ===
-add_executable(main ${GLSL_FILE} src/main.cc src/fragpack.cc)
+add_executable(main ${GLSL_FILE} src/main.cc src/fragpack.cc src/fragpack-desktop.cc)
 target_compile_definitions(main PRIVATE
 	FRAGPACK_NAME=\"${PROJECT_NAME}\"
 	FRAGPACK_VERSION=\"${PROJECT_VERSION}\"
+	PLATFORM_DESKTOP=0
 )
 target_link_libraries(main PRIVATE cxxopts::cxxopts raylib glfw)
 

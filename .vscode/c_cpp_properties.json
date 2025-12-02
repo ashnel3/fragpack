@@ -7,7 +7,9 @@
             ],
             "defines": [
 				"FRAGPACK_NAME=\"\"",
-				"FRAGPACK_VERSION=\"\""
+				"FRAGPACK_VERSION=\"\"",
+				"PLATFORM_DESKTOP=1",
+				"PLATFORM_WEB=1"
 			],
             "compilerPath": "/usr/bin/clang",
             "cStandard": "c23",
