@@ -1,6 +1,15 @@
+/**
+ * @file fragpack-unix.cc
+ * @author ashnel3
+ * @brief fragpack unix implementation
+ * @version 0.1
+ * @date 2025-12-02
+ * @copyright Copyright (c) 2025
+ */
+
 #ifdef PLATFORM_DESKTOP
-#include "cxxopts.hpp"
 #include "fragpack.hh"
+#include "cxxopts.hpp"
 
 namespace Fragpack {
 Options Options::parse(const int argc, const char **argv)
@@ -41,29 +50,7 @@ Options Options::parse(const int argc, const char **argv)
 	};
 }
 
-std::string Application::_ReadFile(std::filesystem::path& path, const char *defaults) {
-	if (path.empty()) {
-		return defaults;
-	}
-	try {
-		std::ifstream file(path);
-		if (!file.is_open()) {
-			throw std::runtime_error("Error: Loading '" + path.filename().string() + "'!");
-		}
-		std::stringstream buffer;
-		buffer << file.rdbuf();
-		return buffer.str();
-	}
-	catch(const std::exception& err) {
-		Status(LOG_ERROR, "%s", err.what());
-		// reset to default path
-		path = "";
-		// return defaults
-		return defaults;
-	}
-}
-
-void Application::_RenderFrame()
+void App::_RenderFrame()
 {
 	Image img = LoadImageFromTexture(_target.texture);
 	ImageFlipVertical(&img); // OpenGL textures are upside down
@@ -71,7 +58,7 @@ void Application::_RenderFrame()
 	UnloadImage(img);
 }
 
-void Application::_RenderBegin()
+void App::_RenderBegin()
 {
 	const char *argv[] = {
 		"ffmpeg",
@@ -80,74 +67,82 @@ void Application::_RenderBegin()
 		"-pixel_format",
 		"rgba",
 		"-video_size",
-		TextFormat("%dx%d", opts.width, opts.height),
+		TextFormat("%dx%d", options.width, options.height),
 		"-framerate",
-		TextFormat("%.2f", opts.fps),
+		TextFormat("%.2f", options.fps),
 		"-i",
 		"pipe:0",
+		"-pix_fmt",
+		"yuv420p",
 		"-c:v",
 		"libwebp",
 		"-loop",
-		TextFormat("%d", opts.loop),
+		TextFormat("%d", !options.loop),
 		"-lossless",
 		"0",
 		"-quality",
-		"90",
+		"75",
+		"-compression_level",
+		"6",
+		"-preset",
+		"picture",
 		"-y",
 		"output.webp",
 		nullptr
 	};
-	Status(LOG_INFO, "render started... (%.2fs)", opts.length);
+	Status.Print(LOG_INFO, "render started... (%.2fs)", options.length);
 
-	// Create pipe
+	// create pipe
 	if (pipe(_child_fd) == -1) {
 		is_rendering = false;
-		Status(LOG_ERROR, "%s", "Failed to pipe!");
+		Status.Print(LOG_ERROR, "%s", "Failed to pipe!");
 		return;
 	}
 
-	// create child
+	// create child process
 	_child_pid = fork();
 
 	if (_child_pid == -1) {
+		_child_pid = 0;
 		is_rendering = false;
-		// Fork failed
-		Status(LOG_ERROR, "%s", "Failed to fork!");
+		// fork failed
+		Status.Print(LOG_ERROR, "%s", "Failed to fork!");
 		close(_child_fd[0]);
 		close(_child_fd[1]);
 		return;
 	}
 
 	if (_child_pid > 0) {
-		// parrent process
+		// parrent process - fragpack
 		is_rendering = true;
 		time_render = GetTime();
-		close(_child_fd[0]); // Close read end in parent
+		close(_child_fd[0]); // close read fd
 	}
 	else {
 		// child process - ffmpeg
-		close(_child_fd[1]);			  // Close write end in child
-		dup2(_child_fd[0], STDIN_FILENO); // Redirect stdin to pipe
+		close(_child_fd[1]);			  // close write fd
+		dup2(_child_fd[0], STDIN_FILENO); // redirect stdin to pipe
 		close(_child_fd[0]);
-		// ffmpeg command to read raw RGBA frames from stdin
+		// ffmpeg command
 		execvp("ffmpeg", const_cast<char **>(argv));
-		// If execlp returns, it failed
+		// if execlp returns it failed (kill child)
 		perror("ffmpeg exec failed");
 		std::exit(1);
 	}
 }
 
-void Application::_RenderEnd()
+void App::_RenderEnd()
 {
 	if (is_rendering && _child_pid > 0) {
 		close(_child_fd[1]);		  // Close pipe to signal end of stream
 		waitpid(_child_pid, NULL, 0); // Wait for ffmpeg to finish
 		printf("\n");
-		Status(LOG_INFO, "%s", "render complete!");
+		Status.Print(LOG_INFO, "%s", "render complete!");
 	}
 	_child_pid = 0;
 	is_rendering = false;
 }
-} // namespace Fragpack
+
+}
 
 #endif

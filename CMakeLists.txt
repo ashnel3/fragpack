@@ -11,7 +11,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED true)
 if(MSVC)
 	add_compile_options(/W4)
 else()
-	add_compile_options(-Wall -Wextra -Wpedantic -Wnull-dereference -Wundef)
+	add_compile_options(-Wall -Wextra -Wpedantic -Wnull-dereference -Wundef -Wno-gnu-conditional-omitted-operand)
 endif()
 
 # === dependencies ===
@@ -20,7 +20,7 @@ find_package(glfw3 CONFIG REQUIRED)
 find_package(raylib CONFIG REQUIRED)
 
 # === build targets ===
-add_executable(main ${GLSL_FILE} src/main.cc src/fragpack.cc src/fragpack-desktop.cc)
+add_executable(main ${GLSL_FILE} src/main.cc src/fragpack.cc src/fragpack-unix.cc)
 target_compile_definitions(main PRIVATE
 	FRAGPACK_NAME=\"${PROJECT_NAME}\"
 	FRAGPACK_VERSION=\"${PROJECT_VERSION}\"

@@ -1,15 +1,23 @@
+/**
+ * @file fragpack.hh
+ * @author ashnel3
+ * @brief opengl-1.0 shader rendering
+ * @version 0.1
+ * @date 2025-12-02
+ * @copyright Copyright (c) 2025
+ *
+ * See: README.md for more notes and attributions.
+ */
+
 #ifndef FRAGPACK_HH
 #define FRAGPACK_HH
 
 #include <cmath>
 #include <cstdio>
 #include <exception>
-#include <filesystem>
-#include <fstream>
 #include <ranges>
 #include <string>
 #include <string_view>
-#include <vector>
 
 #ifdef PLATFORM_DESKTOP
 #include <signal.h>
@@ -18,33 +26,18 @@
 #endif
 
 #include "raylib.h"
+#include "fragpack-options.hh"
+#include "fragpack-status.hh"
 
 namespace Fragpack {
 
-struct Options {
+/**
+ * @brief Fragpack application class
+ */
+class App {
   private:
-	static constexpr const char *DEFAULT_HEIGHT = "480";
-	static constexpr const char *DEFAULT_WIDTH = "640";
-	static constexpr const char *DEFAULT_FPS = "30.0";
-	static constexpr const char *DEFAULT_LENGTH = "5.0";
-
-  public:
-	bool loop;
-	unsigned width, height;
-	double fps, length;
-	std::filesystem::path path_root, path_fragment, path_vertex;
-
-	static Options parse(const int argc, const char **argv);
-};
-
-class Application {
-  private:
-	struct StatusEntry {
-		TraceLogLevel level;
-		std::string message;
-	};
-
-	static constexpr const char *DEFAULT_FRAGMENT =
+	/** default fagment shader */
+	static constexpr const char* DEFAULT_FRAGMENT =
 		"#version 100\n"
 		"precision highp float;\n"
 		"uniform vec2 resolution;\n"
@@ -57,7 +50,8 @@ class Application {
 		"       }\n"
 		"       gl_FragColor = vec4(vec3(0.1) / abs(sin(time - uv.x - uv.y)), 1.0) * 0.333;\n"
 		"}";
-	static constexpr const char *DEFAULT_VERTEX =
+	/** default vertex shader */
+	static constexpr const char* DEFAULT_VERTEX =
 		"#version 100\n"
 		"attribute vec3 vertexPosition;\n"
 		"attribute vec2 vertexTexCoord;\n"
@@ -70,91 +64,125 @@ class Application {
 		"       fragColor = vertexColor;\n"
 		"       gl_Position = mvp * vec4(vertexPosition, 1.0);\n"
 		"}";
-	static constexpr const char *FONT_PATH = "assets/hack.ttf";
+	/** font path */
+	static constexpr const char* FONT_PATH = "assets/hack.ttf";
+	/** font spacing */
 	static constexpr unsigned FONT_SPACE = 0;
+	/** minimum window height */
 	static constexpr unsigned WINDOW_MIN_WIDTH = 256;
+	/** minimum window width */
 	static constexpr unsigned WINDOW_MIN_HEIGHT = 256;
-	static constexpr float TIMEOUT = 5.0;
-	static constexpr Color PALETTE_BG = {0, 0, 0, 200};
 
-	// child process
-	#ifdef PLATFORM_DESKTOP
-	pid_t _child_pid;
-	int _child_fd[2];
-	#endif
-	// rendering resources
+	/**
+	 * @brief centering macro
+	 * @tparam T    - side type
+	 * @param axis  - screen axis
+	 * @param side  - length of side
+	 * @return auto - centered position
+	 */
+	template <typename T>
+	static inline auto CENTER(unsigned axis, T side)
+	{
+		return (static_cast<float>(axis) / 2) - (static_cast<float>(side) / 2);
+	}
+
+	/**
+	 * @brief scaled font-size macro
+	 * @param axis      - screen axis
+	 * @return unsigned - font size
+	 */
+	static inline unsigned FONT_SIZE(unsigned axis) { return std::fmax(16, axis / 56); }
+
+	/**
+	 * @brief pre-customized font macro
+	 * @param text     - text
+	 * @param position - text position
+	 * @param tint     - text tint
+	 */
+	inline void DRAW_FONT(const char *text, Vector2 position, Color tint = WHITE)
+	{
+		DrawTextEx(_font, text, position, font_size, FONT_SPACE, tint);
+	}
+
+	/**
+	 * @brief pre-customized font macro
+	 * @param text      - text
+	 * @param position  - text position
+	 * @param size      - text size
+	 * @param tint      - text color
+	 */
+	inline void DRAW_FONT(const char *text, Vector2 position, int size, Color tint = WHITE)
+	{
+		DrawTextEx(_font, text, position, size, FONT_SPACE, tint);
+	}
+
 	Font _font;
 	RenderTexture2D _target;
 	Shader _shader;
+	const char* _fragment = DEFAULT_FRAGMENT;
+	const char* _vertex = DEFAULT_VERTEX;
 
-	template <typename T>
-	static inline constexpr auto CENTER(unsigned axis, T coord)
-	{
-		return (static_cast<float>(axis) / 2) - (static_cast<float>(coord) / 2);
-	}
+	#ifdef PLATFORM_DESKTOP
+	/**
+	 * @brief ffmpeg child process id
+	 */
+	pid_t _child_pid;
+	/**
+	 * @brief ffmpeg child pipe descriptors
+	 */
+	int _child_fd[2];
+	#endif
 
-	static inline constexpr unsigned FONT_SIZE(unsigned width) { return std::fmax(16, width / 56); }
-
-	static constexpr Color STATUS_COLOR(TraceLogLevel level, unsigned char alpha = 127)
-	{
-		switch (level) {
-		case LOG_DEBUG:
-		case LOG_TRACE:
-			return {0, 158, 47, alpha};
-		case LOG_WARNING:
-			return {255, 161, 0, alpha};
-		case LOG_FATAL:
-		case LOG_ERROR:
-			return {230, 41, 55, alpha};
-		default:
-			return {255, 255, 255, alpha};
-		}
-	}
-
-	inline void DRAW_FONT(const char *text, Vector2 position, Color tint = WHITE)
-	{
-		DrawTextEx(_font, text, position, font_size, font_space, tint);
-	}
-	inline void DRAW_FONT(const char *text, Vector2 position, int font_size, Color tint = WHITE)
-	{
-		DrawTextEx(_font, text, position, font_size, font_space, tint);
-	}
-
-	static std::string _LogFormat(const char *text, va_list args);
-	static void _LogCallback(int level, const char *text, va_list args);
-
-	std::string _ReadFile(std::filesystem::path& path, const char *defaults);
+	/** @brief draw window */
 	void _DrawWindow();
+	/** @brief draw window overlays (debug stats, progress bar, ...) */
+	void _DrawWindowOverlay();
+	/** @brief draw render texture (draws shader) */
 	void _DrawTarget();
-	void _DrawOverlay();
-	void _DrawOverlayProgress(float factor);
 
-	void _Input();
+	/**
+	 * @brief render setup
+	 *
+	 * fork ffmpeg process and setup pipe.
+	 */
 	void _RenderBegin();
+	/** @brief render single frame */
 	void _RenderFrame();
+	/** @brief render clean-up */
 	void _RenderEnd();
 
+	/** @brief handle input */
+	void _Input();
+	/** @brief handle logs */
+	void _LogCallback(TraceLogLevel level, const char *text, va_list args);
+
   public:
-  	// singleton instance
-	static Application *instance;
+	/** singleton instance (needed for js-wasm interop) */
+	static App *Instance;
+	StatusManager Status;
 
 	bool is_exiting, is_rendering;
-	unsigned font_size, font_space, width, height;
+	unsigned font_size, width, height;
 	double time_start, time_status, time_render;
-	std::string code_fragment, code_vertex;
-	Options opts;
-	std::vector<StatusEntry> status;
+	Options options;
 
-	Application(Options options);
-	~Application() = default;
+	App(Options options);
+	~App() = default;
 
+	/**
+	 * @brief reconfigure application
+	 * @param options options
+	 */
 	void Reconfigure(Options options);
+
+	/** @brief Start application loop */
 	void Run();
-	void Status(TraceLogLevel level, const char *fmt, ...) __attribute__((format(printf, 3, 4)));
-	void StatusClear();
-	void StatusUsage();
-	void StatusVersion();
-	double Uptime();
+
+	/**
+	 * @brief get relative time
+	 * @return double
+	 */
+	double Time();
 };
 
 }
