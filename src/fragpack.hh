@@ -15,7 +15,6 @@
 #include <cstring>
 #include <cstdio>
 #include <cmath>
-#include <cstdio>
 #include <filesystem>
 #include <exception>
 #include <ranges>
@@ -33,7 +32,7 @@ namespace Fragpack {
  */
 class App {
   private:
-	/** default fagment shader */
+	/** default fragment shader */
 	static constexpr const char* DEFAULT_FRAGMENT =
 		"#version 100\n"
 		"precision highp float;\n"
@@ -142,7 +141,7 @@ class App {
 	/**
 	 * @brief ffmpeg process pipe
 	 */
-	FILE* _child_pipe;
+	FILE* _child_pipe = nullptr;
 	#endif
 
 	/** @brief draw window */

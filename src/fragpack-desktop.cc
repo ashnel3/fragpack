@@ -1,7 +1,7 @@
 /**
- * @file fragpack-unix.cc
+ * @file fragpack-desktop.cc
  * @author ashnel3
- * @brief fragpack unix implementation
+ * @brief fragpack desktop implementation
  * @version 0.1
  * @date 2025-12-02
  * @copyright Copyright (c) 2025
@@ -21,11 +21,11 @@
 namespace Fragpack {
 Options Options::parse(const int argc, const char **argv)
 {
-	cxxopts::Options parser(FRAGPACK_NAME, FRAGPACK_NAME " fragment shader viewer");
+	cxxopts::Options parser(FRAGPACK_NAME, FRAGPACK_NAME ": glsl-1.0 shader viewer");
 	// configure parser
 	parser.add_options()
 		("frag", "fragment shader path", cxxopts::value<std::string>()->default_value(""))
-		("vert", "fragment shader path", cxxopts::value<std::string>()->default_value(""))
+		("vert", "vertex shader path", cxxopts::value<std::string>()->default_value(""))
 		("H,height", "window height", cxxopts::value<unsigned>()->default_value(DEFAULT_HEIGHT))
 		("W,width", "window width", cxxopts::value<unsigned>()->default_value(DEFAULT_WIDTH))
 		("l,length", "video length", cxxopts::value<double>()->default_value(DEFAULT_LENGTH))
@@ -42,7 +42,7 @@ Options Options::parse(const int argc, const char **argv)
 	}
 	// print usage
 	if (results.count("help") > 0) {
-		printf("%s\n", parser.help().c_str());
+		printf(parser.help().c_str());
 		std::exit(0);
 	}
 	// return parsed result (might throw)
@@ -66,7 +66,7 @@ void App::_RenderFrame()
 	}
 	Image img = LoadImageFromTexture(_target.texture);
 	ImageFlipVertical(&img); // OpenGL textures are upside down
-	size_t expected = static_cast<size_t>(img.width * img.height * 4);
+	size_t expected = static_cast<size_t>(img.width) * img.height * 4;
 	size_t written = fwrite(img.data, 1, expected, _child_pipe);
 	if (written != expected) {
 		Status.Print(LOG_ERROR, "FFmpeg write failed!");
@@ -82,7 +82,8 @@ void App::_RenderFrame()
 void App::_RenderBegin()
 {
 	// check ffmpeg
-	if (pclose(popen("ffmpeg -version", "r")) != 0) {
+	FILE* check = popen("ffmpeg -version", "r");
+	if (check == nullptr || pclose(check) != 0) {
 		is_rendering = false;
 		return Status.Print(LOG_ERROR, "FFmpeg not found!");
 	}

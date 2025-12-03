@@ -1,5 +1,13 @@
 cmake_minimum_required(VERSION 3.10)
-project(FragPack VERSION 1.0.0 LANGUAGES C CXX)
+project(fragpack VERSION 1.0.0 LANGUAGES C CXX)
+
+set(PROJECT_SOURCES src/main.cc src/fragpack.cc)
+
+# === raylib options ===
+# https://github.com/raysan5/raylib/wiki/CMake-Build-Options
+set(BUILD_SHARED_LIBS OFF)
+set(OPENGL_VERSION 1.1)
+set(PLATFORM Desktop)
 
 # === compiler options ===
 set(CMAKE_BUILD_TYPE Release)
@@ -19,23 +27,30 @@ find_package(cxxopts CONFIG REQUIRED)
 find_package(glfw3 CONFIG REQUIRED)
 find_package(raylib CONFIG REQUIRED)
 
-# === build targets ===
-add_executable(main ${GLSL_FILE} src/main.cc src/fragpack.cc src/fragpack-desktop.cc)
-target_compile_definitions(main PRIVATE
-	FRAGPACK_NAME=\"${PROJECT_NAME}\"
-	FRAGPACK_VERSION=\"${PROJECT_VERSION}\"
-	PLATFORM_DESKTOP=1
-)
-target_link_libraries(main PRIVATE cxxopts::cxxopts raylib glfw)
-if(WIN32)
-	target_link_libraries(main PRIVATE winmm)
-	target_link_options(main PRIVATE -static-libgcc -static-libstdc++ -static)
+# === desktop target ===
+if (PLATFORM STREQUAL "Desktop")
+	add_executable(${PROJECT_NAME} ${PROJECT_SOURCES} src/fragpack-desktop.cc)
+	target_link_libraries(${PROJECT_NAME} PRIVATE cxxopts::cxxopts raylib glfw)
+	if(WIN32)
+		target_link_libraries(${PROJECT_NAME} PRIVATE winmm)
+		target_link_options(${PROJECT_NAME} PRIVATE -static-libgcc -static-libstdc++ -static)
+	elseif(APPLE)
+		target_link_libraries(${PROJECT_NAME} PRIVATE "-framework IOKit" "-framework Cocoa" "-framework OpenGL")
+	endif()
+	target_compile_definitions(${PROJECT_NAME} PRIVATE PLATFORM_DESKTOP=true)
 endif()
 
+# === common target ===
+target_compile_definitions(${PROJECT_NAME} PRIVATE
+	FRAGPACK_NAME=\"${PROJECT_NAME}\"
+	FRAGPACK_VERSION=\"${PROJECT_VERSION}\"
+	OPENGL_VERSION=\"${OPENGL_VERSION}\"
+	PLATFORM="\"${PLATFORM}\""
+)
 add_custom_command(
-    TARGET main
+    TARGET ${PROJECT_NAME}
     POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory
             ${CMAKE_SOURCE_DIR}/src/assets
-            $<TARGET_FILE_DIR:main>/assets
+            $<TARGET_FILE_DIR:${PROJECT_NAME}>/assets
 )

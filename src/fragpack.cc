@@ -22,7 +22,7 @@ void App::_Input()
 	if (IsKeyPressed(KEY_F1) || IsKeyPressed(KEY_H)) Status.Usage();
 	if (IsKeyPressed(KEY_V)) Status.Version();
 	// TODO: pause hotkey
-	if (IsKeyPressed(KEY_SPACE)) throw std::runtime_error("TODO: pausing!");
+	// if (IsKeyPressed(KEY_SPACE)) throw std::runtime_error("TODO: pausing!");
 }
 
 // === drawing ===
