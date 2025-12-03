@@ -12,18 +12,15 @@
 #ifndef FRAGPACK_HH
 #define FRAGPACK_HH
 
+#include <cstring>
+#include <cstdio>
 #include <cmath>
 #include <cstdio>
+#include <filesystem>
 #include <exception>
 #include <ranges>
 #include <string>
 #include <string_view>
-
-#ifdef PLATFORM_DESKTOP
-#include <signal.h>
-#include <sys/wait.h>
-#include <unistd.h>
-#endif
 
 #include "raylib.h"
 #include "fragpack-options.hh"
@@ -116,6 +113,25 @@ class App {
 		DrawTextEx(_font, text, position, size, FONT_SPACE, tint);
 	}
 
+	/**
+	 * @brief load text file safely
+	 * @param path     - file path
+	 * @param defaults - default return value
+	 * @return const char*
+	 */
+	inline const char* LOAD_FILE_TEXT(std::filesystem::path& path, const char* defaults) {
+		if (path.empty()) {
+			return defaults;
+		}
+		const char* text = LoadFileText(path.string().c_str());
+		if (text == nullptr) {
+			Status.Print(LOG_ERROR, "Read failed '%s'!", path.string().c_str());
+			path = ""; // reset bad path (when default)
+			return defaults;
+		}
+		return text;
+	}
+
 	Font _font;
 	RenderTexture2D _target;
 	Shader _shader;
@@ -124,13 +140,9 @@ class App {
 
 	#ifdef PLATFORM_DESKTOP
 	/**
-	 * @brief ffmpeg child process id
+	 * @brief ffmpeg process pipe
 	 */
-	pid_t _child_pid;
-	/**
-	 * @brief ffmpeg child pipe descriptors
-	 */
-	int _child_fd[2];
+	FILE* _child_pipe;
 	#endif
 
 	/** @brief draw window */
@@ -143,7 +155,7 @@ class App {
 	/**
 	 * @brief render setup
 	 *
-	 * fork ffmpeg process and setup pipe.
+	 * setup pipe and popen ffmpeg.
 	 */
 	void _RenderBegin();
 	/** @brief render single frame */

@@ -8,6 +8,13 @@
  */
 
 #ifdef PLATFORM_DESKTOP
+#ifdef _WIN32
+#include <io.h>
+#include <fcntl.h>
+#define popen _popen
+#define pclose _pclose
+#endif
+
 #include "fragpack.hh"
 #include "cxxopts.hpp"
 
@@ -40,10 +47,11 @@ Options Options::parse(const int argc, const char **argv)
 	}
 	// return parsed result (might throw)
 	return Options{
+		.loop = results.count("loop") > 0,
+		.width = results["width"].as<unsigned>(),
+		.height = results["height"].as<unsigned>(),
 		.fps = results["fps"].as<double>(),
 		.length = results["length"].as<double>(),
-		.height = results["height"].as<unsigned>(),
-		.width = results["width"].as<unsigned>(),
 		.path_root = std::filesystem::canonical(argv[0]).parent_path(),
 		.path_fragment = results["frag"].as<std::string>(),
 		.path_vertex = results["vert"].as<std::string>(),
@@ -52,94 +60,71 @@ Options Options::parse(const int argc, const char **argv)
 
 void App::_RenderFrame()
 {
+	if (!is_rendering || _child_pipe == nullptr) {
+		is_rendering = false;
+		return;
+	}
 	Image img = LoadImageFromTexture(_target.texture);
 	ImageFlipVertical(&img); // OpenGL textures are upside down
-	write(_child_fd[1], img.data, img.width * img.height * 4);
+	size_t expected = static_cast<size_t>(img.width * img.height * 4);
+	size_t written = fwrite(img.data, 1, expected, _child_pipe);
+	if (written != expected) {
+		Status.Print(LOG_ERROR, "FFmpeg write failed!");
+		is_rendering = false;
+	}
+	if (fflush(_child_pipe) != 0) {
+		Status.Print(LOG_ERROR, "FFmpeg flush failed!");
+		is_rendering = false;
+	}
 	UnloadImage(img);
 }
 
 void App::_RenderBegin()
 {
-	const char *argv[] = {
-		"ffmpeg",
-		"-f",
-		"rawvideo",
-		"-pixel_format",
-		"rgba",
-		"-video_size",
-		TextFormat("%dx%d", options.width, options.height),
-		"-framerate",
-		TextFormat("%.2f", options.fps),
-		"-i",
-		"pipe:0",
-		"-pix_fmt",
-		"yuv420p",
-		"-c:v",
-		"libwebp",
-		"-loop",
-		TextFormat("%d", !options.loop),
-		"-lossless",
-		"0",
-		"-quality",
-		"75",
-		"-compression_level",
-		"6",
-		"-preset",
-		"picture",
-		"-y",
-		"output.webp",
-		nullptr
-	};
-	Status.Print(LOG_INFO, "render started... (%.2fs)", options.length);
-
-	// create pipe
-	if (pipe(_child_fd) == -1) {
+	// check ffmpeg
+	if (pclose(popen("ffmpeg -version", "r")) != 0) {
 		is_rendering = false;
-		Status.Print(LOG_ERROR, "%s", "Failed to pipe!");
-		return;
+		return Status.Print(LOG_ERROR, "FFmpeg not found!");
 	}
+	std::string cmd = TextFormat(
+		"ffmpeg -f rawvideo -pixel_format rgba -video_size %dx%d "
+		"-framerate %.2f -i pipe:0 -pix_fmt yuv420p -c:v libwebp "
+		"-loop %d -lossless 0 -quality 75 -compression_level 6 "
+		"-preset picture -y output.webp",
+		options.width, options.height, options.fps, !options.loop ? 1 : 0
+	);
 
-	// create child process
-	_child_pid = fork();
-
-	if (_child_pid == -1) {
-		_child_pid = 0;
+	// open ffmpeg pipe
+	_child_pipe = popen(cmd.c_str(), "w");
+	if (_child_pipe == nullptr) {
 		is_rendering = false;
-		// fork failed
-		Status.Print(LOG_ERROR, "%s", "Failed to fork!");
-		close(_child_fd[0]);
-		close(_child_fd[1]);
-		return;
+		return Status.Print(LOG_ERROR, "FFmpeg pipe failed!");
 	}
 
-	if (_child_pid > 0) {
-		// parrent process - fragpack
-		is_rendering = true;
-		time_render = GetTime();
-		close(_child_fd[0]); // close read fd
-	}
-	else {
-		// child process - ffmpeg
-		close(_child_fd[1]);			  // close write fd
-		dup2(_child_fd[0], STDIN_FILENO); // redirect stdin to pipe
-		close(_child_fd[0]);
-		// ffmpeg command
-		execvp("ffmpeg", const_cast<char **>(argv));
-		// if execlp returns it failed (kill child)
-		perror("ffmpeg exec failed");
-		std::exit(1);
-	}
+#ifdef _WIN32
+	// set binary mode on windows
+	_setmode(_fileno(_child_pipe), _O_BINARY);
+#endif
+
+	is_rendering = true;
+	time_render = GetTime();
+	Status.Print(LOG_INFO, "Render started... (%.2fs)", options.length);
 }
 
 void App::_RenderEnd()
 {
-	if (is_rendering && _child_pid > 0) {
-		close(_child_fd[1]);		  // Close pipe to signal end of stream
-		waitpid(_child_pid, NULL, 0); // Wait for ffmpeg to finish
+	if (_child_pipe != nullptr) {
+		int result = pclose(_child_pipe);
 		printf("\n");
-		Status.Print(LOG_INFO, "%s", "render complete!");
+		if (is_rendering) {
+			if (result == 0) {
+				Status.Print(LOG_INFO, "Render complete!");
+			} else {
+				Status.Print(LOG_ERROR, "Render failed! (%d)", result);
+			}
+		}
+		_child_pipe = nullptr;
 	}
-	_child_pid = 0;
 	is_rendering = false;
 }
 

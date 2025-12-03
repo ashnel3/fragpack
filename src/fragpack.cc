@@ -153,18 +153,22 @@ void App::Reconfigure(Options _options)
 		options = _options;
 		time_start = GetTime();
 	}
-	// free text resources
-	if (_fragment && _fragment != DEFAULT_FRAGMENT) UnloadFileText(const_cast<char*>(_fragment));
-	if (_vertex && _vertex != DEFAULT_VERTEX) UnloadFileText(const_cast<char*>(_vertex));
-	// free shader
+	// free shader resources
 	if (_shader.id != 0 && _target.id != 0) {
 		UnloadShader(_shader);
 		UnloadRenderTexture(_target);
 	}
+	// free text resources
+	if (_fragment != DEFAULT_FRAGMENT) {
+		UnloadFileText(const_cast<char*>(_fragment));
+	}
+	if (_vertex != DEFAULT_VERTEX) {
+		UnloadFileText(const_cast<char*>(_vertex));
+	}
 
-	// re-instantate shader
-	_fragment = LoadFileText(options.path_fragment.c_str()) ?: DEFAULT_FRAGMENT;
-	_vertex = LoadFileText(options.path_vertex.c_str()) ?: DEFAULT_VERTEX;
+	// re-instantiate shader
+	_fragment = LOAD_FILE_TEXT(options.path_fragment, DEFAULT_FRAGMENT);
+	_vertex = LOAD_FILE_TEXT(options.path_vertex, DEFAULT_VERTEX);
 	_shader = LoadShaderFromMemory(_vertex, _fragment);
 	_target = LoadRenderTexture(options.width, options.height);
 
@@ -173,15 +177,15 @@ void App::Reconfigure(Options _options)
 
 	// print load status
 	Status.Print(LOG_INFO, "Loaded...");
-	Status.Print(LOG_INFO, "- Fragment '%s' (%zub)",
+	Status.Print(LOG_INFO, "- Fragment '%s' (%llub)",
 		!options.path_fragment.empty()
-			? options.path_fragment.filename().c_str()
+			? options.path_fragment.filename().string().c_str()
 			: "{default}",
 		strlen(_fragment)
 	);
-	Status.Print(LOG_INFO, "- Vertex '%s' (%zub)",
+	Status.Print(LOG_INFO, "- Vertex '%s' (%llub)",
 		!options.path_vertex.empty()
-			? options.path_vertex.filename().c_str()
+			? options.path_vertex.filename().string().c_str()
 			: "{default}",
 		strlen(_vertex)
 	);
@@ -198,10 +202,11 @@ void App::Run()
 	SetWindowMinSize(WINDOW_MIN_WIDTH, WINDOW_MIN_HEIGHT);
 
 	// load font (after InitWindow)
-	_font = LoadFontEx((options.path_root / FONT_PATH).c_str(), font_size * 2, nullptr, 0);
+	_font = LoadFontEx((options.path_root / FONT_PATH).string().c_str(), font_size * 2, nullptr, 0);
 
 	// print usage
 	Status.Usage();
+
 	// re-load options
 	Reconfigure(options);
 
@@ -244,11 +249,11 @@ void App::Run()
 	}
 
 	// free resources
-	#if PLATFORM_DESKTOP
-	if (_child_pid != 0) {
-		TraceLog(LOG_WARNING, "killing child process '%d'!", _child_pid);
-		kill(_child_pid, SIGKILL);
-		waitpid(_child_pid, NULL, 0);
+	#ifdef PLATFORM_DESKTOP
+	if (_child_pipe != nullptr) {
+		TraceLog(LOG_WARNING, "Force closing ffmpeg process!");
+		pclose(_child_pipe);
+		_child_pipe = nullptr;
 	}
 	#endif
 	if (_font.texture.id != 0) UnloadFont(_font);
