@@ -2,6 +2,7 @@ cmake_minimum_required(VERSION 3.10)
 project(fragpack VERSION 1.0.0 LANGUAGES C CXX)
 
 set(PROJECT_SOURCES src/main.cc src/fragpack.cc)
+set(PROJECT_GENERATED ${CMAKE_BINARY_DIR}/gen)
 
 # === raylib options ===
 # https://github.com/raysan5/raylib/wiki/CMake-Build-Options
@@ -28,30 +29,39 @@ find_package(cxxopts CONFIG REQUIRED)
 find_package(glfw3 CONFIG REQUIRED)
 find_package(raylib CONFIG REQUIRED)
 
+# === embed assets ===
+set(FONT_HACK_INPUT "${CMAKE_SOURCE_DIR}/src/assets/hack.ttf")
+set(FONT_HACK_OUTPUT "${PROJECT_GENERATED}/font_hack.h")
+add_custom_command(
+	OUTPUT ${FONT_HACK_OUTPUT}
+	COMMAND ${CMAKE_COMMAND} -E make_directory "${PROJECT_GENERATED}"
+	COMMAND xxd -i -n font_hack "${FONT_HACK_INPUT}" "${FONT_HACK_OUTPUT}"
+	DEPENDS ${FONT_HACK_INPUT}
+	COMMENT "Embedding hack.ttf"
+	VERBATIM
+)
+add_custom_target(font_hack DEPENDS ${FONT_HACK_OUTPUT})
+
 # === desktop target ===
 if (PLATFORM STREQUAL "Desktop")
 	add_executable(${PROJECT_NAME} ${PROJECT_SOURCES} src/fragpack-desktop.cc)
+	add_dependencies(${PROJECT_NAME} font_hack)
 	target_link_libraries(${PROJECT_NAME} PRIVATE cxxopts::cxxopts raylib glfw)
+	target_compile_definitions(${PROJECT_NAME} PRIVATE PLATFORM_DESKTOP=true)
+
 	if(WIN32)
 		target_link_libraries(${PROJECT_NAME} PRIVATE winmm)
 		target_link_options(${PROJECT_NAME} PRIVATE -static-libgcc -static-libstdc++ -static)
 	elseif(APPLE)
 		target_link_libraries(${PROJECT_NAME} PRIVATE "-framework IOKit" "-framework Cocoa" "-framework OpenGL")
 	endif()
-	target_compile_definitions(${PROJECT_NAME} PRIVATE PLATFORM_DESKTOP=true)
 endif()
 
 # === common target ===
+target_include_directories(${PROJECT_NAME} PRIVATE ${PROJECT_GENERATED})
 target_compile_definitions(${PROJECT_NAME} PRIVATE
 	FRAGPACK_NAME=\"${PROJECT_NAME}\"
 	FRAGPACK_VERSION=\"${PROJECT_VERSION}\"
 	OPENGL_VERSION=\"${OPENGL_VERSION}\"
 	PLATFORM=\"${PLATFORM}\"
-)
-add_custom_command(
-    TARGET ${PROJECT_NAME}
-    POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E copy_directory
-            ${CMAKE_SOURCE_DIR}/src/assets
-            $<TARGET_FILE_DIR:${PROJECT_NAME}>/assets
 )

@@ -193,6 +193,8 @@ void App::Reconfigure(Options _options)
 
 void App::Run()
 {
+	#include "font_hack.h"
+
 	SetTraceLogCallback([](int level, const char *text, va_list args) {
 		Instance->_LogCallback(static_cast<TraceLogLevel>(level), text, args);
 	});
@@ -202,7 +204,7 @@ void App::Run()
 	SetWindowMinSize(WINDOW_MIN_WIDTH, WINDOW_MIN_HEIGHT);
 
 	// load font (after InitWindow)
-	_font = LoadFontEx((options.path_root / FONT_PATH).string().c_str(), font_size * 2, nullptr, 0);
+	_font = LoadFontFromMemory(".ttf", font_hack, font_hack_len, font_size * 2, nullptr, 0);
 
 	// print usage
 	Status.Usage();
