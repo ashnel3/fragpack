@@ -2,28 +2,38 @@
 
 > Attributions:
 > - claude.ai wrote most of the shaders (except [wave.glsl](./shader/wave.glsl)).
-> - claude.ai helped with process forking.
+> - claude.ai helped with process spawning.
 
-> Note: Currently requires mingw for windows builds.
+> Note: I was using more cpp features before I noticed raylib's helpers (`iostream, fstream, ifstream`). 
+> 
+> Feel free to ask me for git logs.
 
-> Note: I was using more cpp features before I noticed raylib's helpers (`iostream, fstream, ifstream`). Feel free to ask me for git logs.
+> Warning: Currently requires mingw for windows builds!
+
+<p align="center">
+	<img src="./src/assets/screenshot.webp" />
+<p>
+
+<p align="center">
+	<b>OpenGL-v1.0 shader viewing / rendering.</b>
+<p>
 
 I use webgl shaders for my personal website. 
 
-Most browsers have supported webgl **(opengl-1.0)** for years, but some devices aren't ready. Low-end phones can stuggle to render simple shaders, and it would be benificial to prerender video for these devices.
+Most browsers have supported webgl **(opengl-1.0)** for years, but some devices aren't quite ready.  Low-end phones can struggle to render simple shaders, and it could be beneficial to pre-render video for these devices.
 
-I've been wanting to write this tool for a while, but was scared off by emascripten.
+Sorry it's a bit complex, it's made to be easily portable in the future. I've been wanting to write this tool for a while, but was scared off by emascripten. 
 
-Sorry it's a bit complex.
+\- Ash
 
 ## Usage:
 ```
-FragPack fragment shader viewer
+fragpack: glsl-1.0 shader viewer
 Usage:
-  FragPack [OPTION...]
+  fragpack [OPTION...]
 
       --frag arg    fragment shader path (default: "")
-      --vert arg    fragment shader path (default: "")
+      --vert arg    vertex shader path (default: "")
   -H, --height arg  window height (default: 480)
   -W, --width arg   window width (default: 640)
   -l, --length arg  video length (default: 5.0)
@@ -42,19 +52,21 @@ Usage:
 ### Road-Map:
 - [ ] emascripten wasm port *(see: [fragpack-web.cc](./src/fragpack-web.cc))*
 - [ ] misc resource loading `--sample2d noise_texture.png`
-```
+```glsl
 uniform sampler2D noise_texture;
 ```
 
 ## Building:
 
 Requires:
+- [cxxopts](https://github.com/jarro2783/cxxopts)
 - [raylib](https://www.raylib.com)
-- [vcpkg](https://vcpkg.io) *(optional)*
+- [mingw](https://www.mingw-w64.org) / [msys2](https://www.msys2.org) *(Windows only)*
+- cmake & [vcpkg](https://vcpkg.io)
+- vim
 
-I personally prefer to use vcpkg for package management.
 ```bash
-$ cmake --preset vcpkg
+$ cmake --preset vcpkg-{os_name}
 
 $ cmake --build {build_folder}
 ```
