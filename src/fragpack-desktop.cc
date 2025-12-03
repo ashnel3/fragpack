@@ -19,6 +19,28 @@
 #include "cxxopts.hpp"
 
 namespace Fragpack {
+
+inline int PCLOSE_STATUS(FILE* fd) {
+	if (fd == nullptr) {
+		return -1;
+	}
+#ifdef _WIN32
+	return pclose(fd);
+#else
+	int status = pclose(fd);
+	return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+#endif
+}
+
+inline int SYSTEM_STATUS(const char *command) {
+	int status = system(command);
+#ifdef _WIN32
+	return status;
+#else
+	return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+#endif
+}
+
 Options Options::parse(const int argc, const char **argv)
 {
 	cxxopts::Options parser(FRAGPACK_NAME, FRAGPACK_NAME ": glsl-1.0 shader viewer");
@@ -42,7 +64,7 @@ Options Options::parse(const int argc, const char **argv)
 	}
 	// print usage
 	if (results.count("help") > 0) {
-		printf(parser.help().c_str());
+		printf("%s", parser.help().c_str());
 		std::exit(0);
 	}
 	// return parsed result (might throw)
@@ -82,11 +104,16 @@ void App::_RenderFrame()
 void App::_RenderBegin()
 {
 	// check ffmpeg
-	FILE* check = popen("ffmpeg -version", "r");
-	if (check == nullptr || pclose(check) != 0) {
+#ifdef _WIN32
+	if (SYSTEM_STATUS("ffmpeg -version >nul 2>&1") != 0) {
+#else
+	if (SYSTEM_STATUS("ffmpeg -version >/dev/null 2>&1") != 0) {
+#endif
 		is_rendering = false;
 		return Status.Print(LOG_ERROR, "FFmpeg not found!");
 	}
+
+	// build ffmpeg command
 	std::string cmd = TextFormat(
 		"ffmpeg -f rawvideo -pixel_format rgba -video_size %dx%d "
 		"-framerate %.2f -i pipe:0 -pix_fmt yuv420p -c:v libwebp "
@@ -115,7 +142,7 @@ void App::_RenderBegin()
 void App::_RenderEnd()
 {
 	if (_child_pipe != nullptr) {
-		int result = pclose(_child_pipe);
+		int result = PCLOSE_STATUS(_child_pipe);
 		printf("\n");
 		if (is_rendering) {
 			if (result == 0) {

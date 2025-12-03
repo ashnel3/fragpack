@@ -181,13 +181,13 @@ void App::Reconfigure(Options _options)
 		!options.path_fragment.empty()
 			? options.path_fragment.filename().string().c_str()
 			: "{default}",
-		strlen(_fragment)
+		static_cast<uint64_t>(strlen(_fragment))
 	);
 	Status.Print(LOG_INFO, "- Vertex '%s' (%llub)",
 		!options.path_vertex.empty()
 			? options.path_vertex.filename().string().c_str()
 			: "{default}",
-		strlen(_vertex)
+		static_cast<uint64_t>(strlen(_vertex))
 	);
 }
 
